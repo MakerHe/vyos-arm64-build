@@ -1,0 +1,147 @@
+name: VyOS arm64 AMI
+
+on:
+  # Runs after every successful ISO build on master
+  workflow_run:
+    workflows: ["VyOS arm64 build"]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to convert (default: latest release)'
+        default: ''
+
+env:
+  AWS_REGION: ap-east-1
+  COLDSNAP_VERSION: 0.12.0
+  DISK_SIZE_GB: 4
+
+concurrency:
+  group: build-ami
+  cancel-in-progress: false
+
+jobs:
+  build_ami:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-26.04-arm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Resolve release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ github.event.inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)}"
+          ISO=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[].name | select(endswith("-generic-arm64.iso"))')
+          [ -n "$ISO" ] || { echo "::error::No generic arm64 ISO in release $TAG"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "iso=$ISO" >> "$GITHUB_OUTPUT"
+          echo "ami_name=vyos-$TAG-arm64" >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_AMI_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Check for existing AMI
+        id: existing
+        env:
+          AMI_NAME: ${{ steps.release.outputs.ami_name }}
+        run: |
+          set -euo pipefail
+          AMI_ID=$(aws ec2 describe-images --owners self \
+            --filters "Name=name,Values=$AMI_NAME" \
+            --query 'Images[0].ImageId' --output text)
+          if [ "$AMI_ID" != "None" ]; then
+            echo "AMI $AMI_NAME already exists: $AMI_ID"
+            echo "ami_id=$AMI_ID" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download ISO
+        if: steps.existing.outputs.ami_id == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          ISO: ${{ steps.release.outputs.iso }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$ISO" -D "$RUNNER_TEMP"
+
+      - name: Build raw disk image
+        if: steps.existing.outputs.ami_id == ''
+        env:
+          ISO: ${{ steps.release.outputs.iso }}
+        run: |
+          set -euo pipefail
+          sudo scripts/ami/build-raw-image.sh "$RUNNER_TEMP/$ISO" \
+            "$RUNNER_TEMP/vyos.raw" "$DISK_SIZE_GB"
+
+      - name: Cache coldsnap
+        if: steps.existing.outputs.ami_id == ''
+        id: coldsnap_cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/coldsnap
+          key: coldsnap-${{ env.COLDSNAP_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install coldsnap
+        if: steps.existing.outputs.ami_id == '' && steps.coldsnap_cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null; then
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            source "$HOME/.cargo/env"
+          fi
+          cargo install --locked coldsnap --version "$COLDSNAP_VERSION"
+
+      - name: Upload snapshot and register AMI
+        if: steps.existing.outputs.ami_id == ''
+        id: register
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          AMI_NAME: ${{ steps.release.outputs.ami_name }}
+        run: |
+          set -euo pipefail
+          # Uploads through the EBS direct APIs; no S3 bucket or vmimport role needed
+          SNAPSHOT_ID=$(~/.cargo/bin/coldsnap upload --wait \
+            --description "$AMI_NAME" "$RUNNER_TEMP/vyos.raw")
+          echo "Snapshot: $SNAPSHOT_ID"
+          aws ec2 create-tags --resources "$SNAPSHOT_ID" \
+            --tags "Key=Name,Value=$AMI_NAME" "Key=vyos-version,Value=$TAG"
+
+          AMI_ID=$(aws ec2 register-image \
+            --name "$AMI_NAME" \
+            --description "VyOS $TAG arm64 (Graviton)" \
+            --architecture arm64 \
+            --boot-mode uefi \
+            --ena-support \
+            --imds-support v2.0 \
+            --virtualization-type hvm \
+            --root-device-name /dev/xvda \
+            --block-device-mappings "DeviceName=/dev/xvda,Ebs={SnapshotId=$SNAPSHOT_ID,VolumeSize=$DISK_SIZE_GB,VolumeType=gp3,DeleteOnTermination=true}" \
+            --tag-specifications "ResourceType=image,Tags=[{Key=Name,Value=$AMI_NAME},{Key=vyos-version,Value=$TAG}]" \
+            --query ImageId --output text)
+          aws ec2 wait image-available --image-ids "$AMI_ID"
+          echo "ami_id=$AMI_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        env:
+          AMI_ID: ${{ steps.register.outputs.ami_id || steps.existing.outputs.ami_id }}
+          AMI_NAME: ${{ steps.release.outputs.ami_name }}
+        run: |
+          {
+            echo "### VyOS AMI"
+            echo ""
+            echo "| Name | AMI ID | Region |"
+            echo "|---|---|---|"
+            echo "| \`$AMI_NAME\` | \`$AMI_ID\` | $AWS_REGION |"
+          } >> "$GITHUB_STEP_SUMMARY"
