@@ -12,7 +12,7 @@
       ],
       "Resource": "*",
       "Condition": {
-        "StringEquals": { "aws:RequestedRegion": "ap-east-1" }
+        "StringEquals": { "aws:RequestedRegion": "us-east-1" }
       }
     },
     {
@@ -25,7 +25,7 @@
       ],
       "Resource": "*",
       "Condition": {
-        "StringEquals": { "aws:RequestedRegion": "ap-east-1" }
+        "StringEquals": { "aws:RequestedRegion": "us-east-1" }
       }
     }
   ]
