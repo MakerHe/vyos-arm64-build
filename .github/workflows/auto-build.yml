@@ -256,10 +256,6 @@ jobs:
           cp data/reftree.cache vyos-build/scripts/package-build/vyos-1x/vyos-1x/data/reftree.cache
           # apply patches
           patch --no-backup-if-mismatch -p1 -d vyos-build/scripts/package-build/vyos-1x/vyos-1x < data/vyos-1x-001-system_console.patch
-          # vyos-1x T9762 (5f8a64ffd5) raised the init timeout to 200ms; only patch older sources
-          if grep -q 'timer.it_value.tv_usec = 10000;' vyos-build/scripts/package-build/vyos-1x/vyos-1x/src/shim/vyshim.c; then
-            patch --no-backup-if-mismatch -p1 -d vyos-build/scripts/package-build/vyos-1x/vyos-1x < data/vyos-1x-003-increase_vyshim_init_timeout.patch
-          fi
           # Error: OCI runtime error: crun: cannot set memory+swap limit less than the memory limit
           #patch --no-backup-if-mismatch -p1 -d vyos-build/scripts/package-build/vyos-1x/vyos-1x < data/vyos-1x-005-fix_podman_service.patch
           patch --no-backup-if-mismatch -p1 -d vyos-build/scripts/package-build/vyos-1x/vyos-1x < data/vyos-1x-006-install-image-reserve-gap.patch
