@@ -13,7 +13,7 @@ on:
         default: ''
 
 env:
-  AWS_REGION: ap-east-1
+  AWS_REGION: us-east-1
   COLDSNAP_VERSION: 0.12.0
   DISK_SIZE_GB: 4
 

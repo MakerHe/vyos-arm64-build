@@ -1,6 +1,6 @@
 # VyOS ARM64 AMI
 
-`.github/workflows/build-ami.yml` 把 GitHub Release 里的 ISO 转成 EC2 Graviton 可用的 AMI,发布到 `ap-east-1`。
+`.github/workflows/build-ami.yml` 把 GitHub Release 里的 ISO 转成 EC2 Graviton 可用的 AMI,发布到 `us-east-1`。
 
 ## 触发方式
 
@@ -69,8 +69,6 @@ aws iam put-role-policy --role-name vyos-ami-builder \
 gh variable set AWS_AMI_ROLE_ARN \
   --body "arn:aws:iam::$ACCOUNT_ID:role/vyos-ami-builder"
 ```
-
-`ap-east-1`(香港)是需要手动启用的区域,请先确认账号已启用。
 
 ## 本地构建
 
