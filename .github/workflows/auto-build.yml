@@ -419,6 +419,7 @@ jobs:
             --custom-package sbsigntool \
             --custom-package grub-efi-arm64-signed \
             --custom-package cloud-init \
+            --custom-package cloud-guest-utils \
             generic
           cd build
           # Determine image name and iso file
