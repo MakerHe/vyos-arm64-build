@@ -25,7 +25,7 @@
 | 登录 | cloud-init 把启动实例时选择的 EC2 key pair 加给用户 `vyos` |
 | 网络 | cloud-init 根据 EC2 元数据配置 eth0(DHCP);DNS 用 DHCP 下发的 VPC 解析器(`system name-server eth0`) |
 | SSM Agent | 开机自启,需要实例有 IAM Role 或开启 Default Host Management |
-| 磁盘 | 4 GiB;启动实例时可以加大,cloud-init 的 growpart 会自动扩容 |
+| 磁盘 | 4 GiB;启动实例时可以加大,cloud-init 用 `growpart`(`cloud-guest-utils`)和 `resize2fs` 在启动时自动扩容 |
 
 镜像里没有写死任何密钥或密码哈希,AMI 可以分享给其他账号。
 
