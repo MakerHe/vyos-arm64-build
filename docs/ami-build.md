@@ -20,10 +20,10 @@
 
 | 项目 | 设置 |
 |---|---|
-| 串口控制台 | `ttyS0` 115200(GRUB 和 `system console` 都已设置) |
+| 串口控制台 | `ttyS0` 115200,GRUB、内核和登录都走这个串口(`system console device ttyS0 kernel`) |
 | SSH | 端口 22,禁用密码登录 |
 | 登录 | cloud-init 把启动实例时选择的 EC2 key pair 加给用户 `vyos` |
-| 网络 | cloud-init 根据 EC2 元数据配置 eth0(DHCP) |
+| 网络 | cloud-init 根据 EC2 元数据配置 eth0(DHCP);DNS 用 DHCP 下发的 VPC 解析器(`system name-server eth0`) |
 | SSM Agent | 开机自启,需要实例有 IAM Role 或开启 Default Host Management |
 | 磁盘 | 4 GiB;启动实例时可以加大,cloud-init 的 growpart 会自动扩容 |
 

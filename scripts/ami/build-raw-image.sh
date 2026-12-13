@@ -99,11 +99,16 @@ from vyos.configtree import ConfigTree
 
 src, dst = sys.argv[1], sys.argv[2]
 config = ConfigTree(open(src).read())
-# Graviton exposes the EC2 serial console as ttyS0
+# Graviton exposes the EC2 serial console as ttyS0. `kernel` makes VyOS keep
+# GRUB and the kernel console on it; without it, the first commit resets them
+# to tty0.
 if config.exists(['system', 'console']):
     config.delete(['system', 'console'])
 config.set(['system', 'console', 'device', 'ttyS0', 'speed'], value='115200')
+config.set(['system', 'console', 'device', 'ttyS0', 'kernel'])
 config.set_tag(['system', 'console', 'device'])
+# Use the DNS server from the eth0 DHCP lease (the VPC resolver)
+config.set(['system', 'name-server'], value='eth0', replace=False)
 # Key-only SSH; the default password stays usable on the serial console
 config.set(['service', 'ssh', 'port'], value='22')
 config.set(['service', 'ssh', 'disable-password-authentication'])
